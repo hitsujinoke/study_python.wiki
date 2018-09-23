@@ -27,7 +27,7 @@ class ProbPlotData():
         if is_dict_like(data):
             # data is dict like
             self.data = [ProbData(item, dtype=dtype, name=name) for name, item in data.items()]
-        elif names and is_nested_list_like(names):
+        elif names and is_nested_list_like(data):
             # data is nested list like and has names
             assert len(names) == len(data)
             self.data = [ProbData(item, dtype=dtype, name=name) for name, item in zip(names, data)]
@@ -49,7 +49,7 @@ class ProbPlotData():
     def sigma_level(self, n):
         self._sigma_level = n
 
-    def set_control_limit(self, a, b, color='red', linewidth=1):
+    def set_control_limit(self, a, b, color=uc.red, linewidth=None):
         ucl = lcl = np.nan
         self.control_limit_line_color = color
         self.control_limit_line_width = linewidth
@@ -88,8 +88,8 @@ class ProbPlotData():
                 linewidth=self.control_limit_line_width,
                 ax=ax)
 
-    def probplot(self, ax, style='D', color=uc.blue, linewidth=0.5,
-                 fontsize=14, *args, **kwargs):
+    def probplot(self, style='D', color=uc.blue,  # linewidth=0.5,
+                 fontsize=14, *args, ax, **kwargs):
 
         self.lcl.plot(color=self.control_limit_line_color,
                       linewidth=self.control_limit_line_width, ax=ax)
@@ -101,8 +101,11 @@ class ProbPlotData():
         else:
             color = [color] * len(self.data)
 
+        handles, names = list(), list()
         for s, c in zip(self.data, color):
-            s.plot(style=style, color=c, ax=ax, *args, **kwargs)
+            x = s.plot(style=style, color=c, ax=ax, legend=True, *args, **kwargs)
+            handles.append(x.lines[-1])
+            names.append(s.name)
 
         ymin, ymax = ax.get_ylim()
         _ymin, _ymax = int(ymin), int(ymax)
@@ -111,11 +114,13 @@ class ProbPlotData():
         for s, c in zip(self.data, color):
             xrange = s._mean + s._std * yrange
             fittedLine = pd.Series(yrange, xrange)
-            fittedLine.plot(color=c, ax=ax, linewidth=0.5)
+            fittedLine.plot(color=c, ax=ax)  # , linewidth=0.5)
 
         xmin, xmax = ax.get_xlim()
 
         self.plot_sub_control_limit(a=xmin, b=xmax, ax=ax)
+
+        ax.legend(handles=handles, labels=names, loc='upper left')
 
         ax.tick_params(labelbottom=False)
         ax.tick_params(labelleft=False)
@@ -124,8 +129,8 @@ class ProbPlotData():
         _dy = stats.norm.cdf(range(_ymin, _ymax+1))
         dy = stats.norm.ppf(_dy, loc=0, scale=1)
 
-        ax.hlines(dy, xmin, xmax, color='grey', linewidth=0.5)
-        ax.vlines(ax.get_xticks(), ymin, ymax, color='grey', linewidth=0.5)
+        ax.hlines(dy, xmin, xmax, color=uc.grey, linestyles='dashed', linewidth=0.5)
+        ax.vlines(ax.get_xticks(), ymin, ymax, color=uc.grey, linestyles='dashed', linewidth=0.5)
 
         ax.set_xlim([xmin, xmax])
         ax.set_ylim([ymin, ymax])
@@ -140,34 +145,33 @@ class ProbPlotData():
 
 
 def probplot(fname, data, names=None, colors=None, control_limit=(np.nan, np.nan),
-             sigma_level=6, figsize=(12, 9)):
+             sigma_level=4,
+             figsize=(12, 9), bbox_inches='tight', pad_inches=0.3,
+             *args, **kwargs):
     prob_plot_data = ProbPlotData(data, names)
-    fig = plt.figure(figsize=figsize)
+    fig = plt.figure(figsize=figsize, dpi=200)
     ax = fig.add_subplot(111)
     prob_plot_data.sigma_level = sigma_level
     prob_plot_data.set_control_limit(*control_limit)
-    prob_plot_data.probplot(color=colors, ax=ax)
+    prob_plot_data.probplot(color=colors, ax=ax, *args, **kwargs)
+    fig.savefig(fname, bbox_inches=bbox_inches, pad_inches=pad_inches, *args, **kwargs)
 
 
 def main():
-    raw_datas = [[np.random.normal(40, 0.1) for i in range(10000)],
-                 [np.random.normal(40.01, 0.11) for i in range(10000)],
-                 [np.random.normal(40.02, 0.12) for i in range(10000)]]
+    raw_datas = ([np.random.normal(40, 0.1) for i in range(100)],
+                 [np.random.normal(40.01, 0.11) for i in range(100)],
+                 [np.random.normal(40.02, 0.12) for i in range(100)])
+    names = 'AA', 'BB', 'CC'
+    # colors = uc.pink, uc.skyblue, uc.purple
+    # colors = uc.red, uc.green, uc.blue
+    colors = uc.orange, uc.green, uc.skyblue
+    limit = '>', 39.5
 
-    colors = [uc.red, uc.green, uc.blue]
-
-    probPlotDatas = ProbPlotData(raw_datas, names=['A', 'B', 'C'])
-
-    fig = plt.figure(figsize=(12, 9))
-    ax = fig.add_subplot(111, autoscale_on=True)
-
-    probPlotDatas.sigma_level = 4
-    probPlotDatas.set_control_limit(39.5, 42)
-    probPlotDatas.probplot(color=colors, ax=ax)
-    fig.savefig('test.png', bbox_inches='tight', pad_inches=0.3)
-    # fig.savefig('test.png',)
+    probplot('test.png', raw_datas, names, colors, limit,
+             marker='D', markerfacecolor='none', title='TEST')
 
 
 if __name__ == '__main__':
     main()
+
 ```
